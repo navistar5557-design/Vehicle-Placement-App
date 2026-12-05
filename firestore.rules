@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function activeUser() {
+      return signedIn() && profile().active != false;
+    }
+
+    function role() {
+      return get(/databases/$(database)/documents/roles/$(profile().roleId)).data;
+    }
+
+    function canManageUsers() {
+      return activeUser() && role().canManageUsers == true;
+    }
+
+    function canManageMasters() {
+      return activeUser() && role().canManageMasters == true;
+    }
+
+    function canCreateTrips() {
+      return activeUser() && role().canCreateTrips == true;
+    }
+
+    function canDeleteTrips() {
+      return activeUser() && role().canDeleteTrips == true;
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || canManageUsers());
+      allow create, update, delete: if canManageUsers();
+    }
+
+    match /roles/{roleId} {
+      allow read: if signedIn();
+      allow create, update, delete: if canManageUsers();
+    }
+
+    match /trips/{tripId} {
+      allow read: if activeUser();
+      allow create, update: if canCreateTrips();
+      allow delete: if canDeleteTrips();
+    }
+
+    match /tripAudit/{auditId} {
+      allow read: if activeUser();
+      allow create: if canCreateTrips();
+      allow update, delete: if canManageUsers();
+    }
+
+    match /settings/{settingId} {
+      allow read: if activeUser();
+      allow create, update, delete: if canManageMasters();
+    }
+
+    match /counters/{counterId} {
+      allow read: if activeUser();
+      allow create, update: if canCreateTrips();
+      allow delete: if canManageUsers();
+    }
+
+    match /notifications/{notificationId} {
+      allow read, create, update: if activeUser();
+      allow delete: if canManageUsers();
+    }
+
+    match /deviceTokens/{tokenId} {
+      allow read, create, update, delete: if activeUser();
+    }
+  }
+}
